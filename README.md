@@ -32,6 +32,23 @@ pip install -r requirements.txt
 pip install -e .        # makes `from src...` work from anywhere
 ```
 
+## Log in to the school GPU server
+**Step 1 — Log in**
+```bash
+cd ~/.ssh/<your-email>
+ssh -o ServerAliveInterval=60 -L 2222:localhost:2222 -F config.txt container -t 2222:22
+```
+Password = your email password, then type `1` and your container number. Keep this terminal open.
+
+**Step 2 — VS Code on the server** (extension *Remote - SSH*):
+1. Once: `⌘,` → search `remote.SSH.configFile` → paste `~/.ssh/<your-email>/config.txt`
+2. `⌘⇧P` → *Remote-SSH: Connect to Host* → `127.0.0.1` (platform: Linux)
+
+**Step 3 — Share live with the team** (extension *Live Share*):
+1. Click *Live Share* in the bottom bar → sign in → the link is copied → send it
+2. Teammates: `⌘⇧P` → *Live Share: Join* → paste the link
+3. To share a terminal: Live Share panel → *Share Terminal* (read-only or read/write)
+
 # Audio Deepfake Detection — Project Process
 
 Consolidated pipeline combining the 3-model plan (MLP baseline, CNN, wav2vec2) with the
