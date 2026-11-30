@@ -83,4 +83,7 @@ Lien : https://arxiv.org/pdf/2404.13914 (A Survey on Speech Deepfake Detection)
 arxiv
 
 
+20. Problème : sur ta machine, deux versions de libcuda (le lien entre Python et le GPU) coexistent. Le système chargeait en premier celle de cuda-13.2/compat (v595), incompatible avec ton driver NVIDIA (v550). Résultat : erreur 803, kernel qui plante dès le premier calcul GPU, et entraînement bloqué à 0/794.
 
+Solution : forcer le chargement de la bonne version (/usr/lib/x86_64-linux-gnu/libcuda.so.1) avant import torch
+on a ajoute : pour les scripts lancés depuis le terminal, ajoute export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH dans ~/.bashrc
