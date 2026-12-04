@@ -66,3 +66,5 @@ Load `Bisher/ASVspoof_2019_LA` (train/validation/test, already split with disjoi
 - Resample to 16 kHz
 - Pad/crop to a fixed duration (e.g. 4 sec)
 - Amplitude normalization
+
+DHRUV
