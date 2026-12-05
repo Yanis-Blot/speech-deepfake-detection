@@ -1,0 +1,18 @@
+Modèle chargé depuis checkpoints/lstm/model.pt
+
+EER global sur TEST : 0.1690 (seuil : 0.0015)
+
+EER par type d'attaque :
+  A07 : 0.0015
+  A08 : 0.0033
+  A09 : 0.0096
+  A10 : 0.1942
+  A11 : 0.1726
+  A12 : 0.1502
+  A13 : 0.1762
+  A14 : 0.2299
+  A15 : 0.1345
+  A16 : 0.0016
+  A17 : 0.2560
+  A18 : 0.3898
+  A19 : 0.0121

@@ -1,0 +1,4 @@
+seuil=0.005  | EER (début seul) = 0.4086 | EER (début+fin) = 0.4236
+seuil=0.01   | EER (début seul) = 0.3380 | EER (début+fin) = 0.3375
+seuil=0.02   | EER (début seul) = 0.3694 | EER (début+fin) = 0.3715
+seuil=0.05   | EER (début seul) = 0.3732 | EER (début+fin) = 0.3850
