@@ -1,11 +1,13 @@
 from src.models.mlp import TinyMLP
 from src.models.cnn2d import CNN2DAntiSpoof
 from src.models.wav2vec2 import Wav2Vec2AntiSpoof
+from src.models.rnn import SpoofLSTM
 
 MODELS = {
     "mlp": TinyMLP,
     "cnn2d": CNN2DAntiSpoof,
     "wav2vec2": Wav2Vec2AntiSpoof,
+    "lstm": SpoofLSTM,
 }
 
 # Hyperparamètres par défaut, utilisés si le modèle n'en spécifie pas d'autres.

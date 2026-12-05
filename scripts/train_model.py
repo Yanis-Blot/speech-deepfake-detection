@@ -13,7 +13,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from src.data import load_splits, ASVspoofDataset
-from src.models import build_model, get_hyperparams
+from src.models import MODELS, build_model, get_hyperparams
 from src.train import run_epoch, predict_scores, DEVICE
 from src.metrics import compute_eer
 
@@ -25,7 +25,7 @@ NUM_WORKERS = 4
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, choices=["mlp", "cnn2d", "wav2vec2"])
+    parser.add_argument("--model", required=True, choices=list(MODELS))
     parser.add_argument("--run-name", default=None)
     args = parser.parse_args()
 
