@@ -1,70 +1,66 @@
-# Deepfake detection
+# Speech Deepfake Detection
 
-In this work, we are testing and comparing few ML approaches for deepfake recognition. Among them: MLP, CNN, RNN, LSTM, GRU, Transformers, hybrid pipelines, and pre-trained models.
+We compare models that tell genuine speech apart from generated or manipulated speech. The main experiments use ASVspoof 2019 Logical Access (LA). PhonemeDF and ASVspoof 5 show how the trained models perform on other datasets.
 
-Our goal is to make a comprehensive comparison, and to show, and more importantly, explain why an architecture performs better than another for this specific task.
+The code includes an MLP for checking the pipeline, a 2D CNN, a bidirectional LSTM, and wav2vec 2.0. The evaluation notebooks contain the recorded results for the CNN and the wav2vec 2.0 runs.
 
-## Repository Structure
-```
-speech-deepfake-detection/
-├── src/                  # all shared code (imported, never copied)
-│   ├── data.py           # dataset, preprocessing, dataloaders — SHARED
-│   ├── features.py       # mel-spectrogram, MFCC, LFCC — SHARED
-│   ├── metrics.py        # EER, accuracy — SHARED
-│   ├── train.py          # single training loop for every model — SHARED
-│   └── models/           # one file per architecture (one owner each)
-│       └── __init__.py   # model registry: name → class
-├── configs/              # one YAML file per experiment
-├── notebooks/            # exploration only, one subfolder per person
-├── results/              # one line per run → the final comparison table
-└── requirements.txt      # pip install -r requirements.txt
-```
+## Where to start
 
-**Important: Rules**
-- Files marked SHARED change only through a reviewed pull request.
-- Every model takes the same input: `(waveform [B, 64000], label)`.
-- Every model is evaluated with `src/metrics.py`, on the same splits and seed.
+| Location | What it contains |
+| --- | --- |
+| [notebooks/](notebooks/) | Dataset exploration, a pipeline walkthrough, and experiment results |
+| [scripts/](scripts/) | Commands for training, evaluation, and diagnostics |
+| [src/](src/) | Dataset loading, audio features, models, metrics, and inference |
+| [results/](results/) | Training histories and validation EER |
+| [app.py](app.py) | Gradio demo for uploaded or recorded audio |
+| [download_dataset.py](download_dataset.py) | Downloads ASVspoof 2019 LA into the local dataset cache |
 
-## Setup the project
-It's quick, few lines to install dependencies, and root packages, so we can import easily files from other folders.
-```
-pip install -r requirements.txt
-pip install -e .        # makes `from src...` work from anywhere
-```
+## Notebooks and results
 
-## Log in to the school GPU server
-**Step 1 — Log in**
+| Notebook | What to look for |
+| --- | --- |
+| [Dataset exploration](notebooks/01_data_exploration.ipynb) | Audio format, class balance, speaker overlap, and attack types |
+| [Pipeline walkthrough](notebooks/02_pipeline.ipynb) | How audio becomes a model input and how the training loop works |
+| [CNN results](notebooks/03_cnn_results.ipynb) | Training curves, ROC curve, and EER by attack on ASVspoof 2019 LA |
+| [wav2vec 2.0 V1 results](notebooks/04_wav2vec2_v1_results.ipynb) | ASVspoof 2019 LA results and a comparison with the CNN |
+| [PhonemeDF with Chatterbox TTS](notebooks/05_phonemedf_chatterbox.ipynb) | CNN and V1 on paired genuine and generated clips |
+| [PhonemeDF with V1 and V3](notebooks/06_phonemedf_v1_v3.ipynb) | V1 and V3 across several generators |
+| [ASVspoof 5 with V1 and V3](notebooks/07_asvspoof5_v1_v3.ipynb) | V1 and V3 on a balanced sample of the test split |
+
+Equal error rate (EER) is the main metric. Lower is better. On the ASVspoof 2019 LA test split, the saved outputs report **18.76% EER for the CNN** and **1.18% for V1**. Compare EERs on the same evaluation subset.
+
+## Use the trained models
+
+Use the Python environment that produced the checkpoints if you still have it. Run the following from the repository root to install the local code and download ASVspoof 2019 LA if the cache is missing.
+
 ```bash
-cd ~/.ssh/<your-email>
-ssh -o ServerAliveInterval=60 -L 2222:localhost:2222 -F config.txt container -t 2222:22
+python -m pip install -e .
+python download_dataset.py
 ```
-Password = your email password, then type `1` and your container number. Keep this terminal open.
 
-**Step 2 — VS Code on the server** (extension *Remote - SSH*):
-1. Once: `⌘,` → search `remote.SSH.configFile` → paste `~/.ssh/<your-email>/config.txt`
-2. `⌘⇧P` → *Remote-SSH: Connect to Host* → `127.0.0.1` (platform: Linux)
+For a fresh environment, use `requirements.txt` as a reference. It contains CUDA package pins and a reference to an older checkout. Use PyTorch and torchaudio builds for your platform. Building the wav2vec 2.0 model also needs `transformers` and access to `facebook/wav2vec2-base`. The demo uses `gradio`.
 
-**Step 3 — Share live with the team** (extension *Live Share*):
-1. Click *Live Share* in the bottom bar → sign in → the link is copied → send it
-2. Teammates: `⌘⇧P` → *Live Share: Join* → paste the link
-3. To share a terminal: Live Share panel → *Share Terminal* (read-only or read/write)
+| Run | Saved weights |
+| --- | --- |
+| 2D CNN | `checkpoints/cnn2d/model.pt` |
+| wav2vec 2.0 V1 | `checkpoints/wav2vec2/model.pt` |
+| wav2vec 2.0 V3 | `checkpoints/wav2vec2_full_asvspoof/model.pt` |
 
-# Audio Deepfake Detection — Project Process
+Keep the weights and local datasets in their existing directories. Run the standard ASVspoof 2019 LA test evaluation with the commands below.
 
-Consolidated pipeline combining the 3-model plan (MLP baseline, CNN, wav2vec2) with the
-agreed adjustments: RNN coverage, class imbalance handling, and correct use of
-`system_id` / `speaker_id`.
+```bash
+python -m scripts.evaluate_asvspoof2019 --model cnn2d --run-name cnn2d
+python -m scripts.evaluate_asvspoof2019 --model wav2vec2 --run-name wav2vec2
+```
 
-## 1. Load the data
-Load `Bisher/ASVspoof_2019_LA` (train/validation/test, already split with disjoint speakers).
+V3 used all three ASVspoof 2019 LA splits for training, including the test split. Its checkpoint was selected on PhonemeDF. Use the PhonemeDF or ASVspoof 5 notebook to evaluate V3 on separate audio. The extended PhonemeDF notebook excludes speakers in `data/phonemedf/checkpoint_selection.csv`.
 
-## 2. Sanity checks (before any training)
-- Verify no `speaker_id` appears in more than one split (data leakage check)
-- Compute bonafide/spoof proportions per split → confirm the imbalance 
+The notebooks already contain saved outputs. If you rerun them, check the working directory in the setup cell. The walkthrough includes training cells. The extended PhonemeDF and ASVspoof 5 notebooks both write local test manifests.
 
-## 3. Audio preprocessing (common to all models except wav2vec2)
-- Resample to 16 kHz
-- Pad/crop to a fixed duration (e.g. 4 sec)
-- Amplitude normalization
+## Train or run the demo
 
-DHRUV
+[train_asvspoof2019.py](scripts/train_asvspoof2019.py) trains one of the registered models on ASVspoof 2019 LA. Give a new run a unique `--run-name` to preserve earlier weights and histories.
+
+[train_wav2vec2_v3.py](scripts/train_wav2vec2_v3.py) trains V3 and can resume from `last_checkpoint.pt`. It writes to a fixed directory under `checkpoints/`.
+
+Start the demo with `python app.py` and open [Gradio locally](http://127.0.0.1:7860). The app shows the selected model's prediction, score, and decision threshold.

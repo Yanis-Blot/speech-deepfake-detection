@@ -1,0 +1,1 @@
+model loaded from checkpoints/wav2vec2/model.pt | silence threshold: 0.01

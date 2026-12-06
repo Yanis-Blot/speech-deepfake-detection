@@ -1,0 +1,18 @@
+model loaded from checkpoints/lstm/model.pt | silence threshold: 0.01
+
+EER on TEST without silence: 0.2895 (decision threshold: 0.0158)
+
+EER per attack:
+  A07 : 0.0099
+  A08 : 0.0125
+  A09 : 0.0984
+  A10 : 0.3813
+  A11 : 0.3553
+  A12 : 0.4724
+  A13 : 0.3359
+  A14 : 0.4198
+  A15 : 0.2682
+  A16 : 0.0120
+  A17 : 0.3140
+  A18 : 0.5048
+  A19 : 0.0200

@@ -1,0 +1,18 @@
+model loaded from checkpoints/cnn2d/model.pt | silence threshold: 0.01
+
+EER on TEST without silence: 0.2704 (decision threshold: 0.0001)
+
+EER per attack:
+  A07 : 0.0002
+  A08 : 0.0014
+  A09 : 0.0405
+  A10 : 0.4252
+  A11 : 0.2768
+  A12 : 0.4743
+  A13 : 0.5715
+  A14 : 0.2908
+  A15 : 0.2715
+  A16 : 0.0008
+  A17 : 0.1876
+  A18 : 0.3719
+  A19 : 0.0026
