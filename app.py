@@ -1,56 +1,55 @@
 import gradio as gr
 import numpy as np
 
-from src.inference import predict_audio, MODEL_CONFIGS
+from src.inference import predict_audio, MODEL_CONFIGS, decode_audio
 
 
 # ============================================================
 # MICROPHONE CONFIGURATION
 # ============================================================
 
-MICROPHONE_JS = """
-() => {
-    const md = navigator.mediaDevices;
-
-    if (!md || md._rawAudioPatched) return;
-
-    const original = md.getUserMedia.bind(md);
-
-    md.getUserMedia = async function(constraints) {
-
-        if (constraints && constraints.audio) {
-
-            const audio =
-                typeof constraints.audio === "object"
-                ? constraints.audio : {};
-
-            constraints = {
-                ...constraints,
-                audio: {
-                    ...audio,
-                    echoCancellation: false,
-                    noiseSuppression: false,
-                    autoGainControl: false,
-                    channelCount: {ideal: 1}
-                }
-            };
-        }
-
-        const stream = await original(constraints);
-
-        stream.getAudioTracks().forEach(track => {
-            console.log("Microphone settings:", track.getSettings());
-        });
-
-        return stream;
-    };
-
-    md._rawAudioPatched = true;
-
-    console.log("Raw microphone configuration enabled");
-}
-"""
-
+# MICROPHONE_JS = """
+# () => {
+#     const md = navigator.mediaDevices;
+#
+#     if (!md || md._rawAudioPatched) return;
+#
+#     const original = md.getUserMedia.bind(md);
+#
+#     md.getUserMedia = async function(constraints) {
+#
+#         if (constraints && constraints.audio) {
+#
+#             const audio =
+#                 typeof constraints.audio === "object"
+#                 ? constraints.audio : {};
+#
+#             constraints = {
+#                 ...constraints,
+#                 audio: {
+#                     ...audio,
+#                     echoCancellation: false,
+#                     noiseSuppression: false,
+#                     autoGainControl: false,
+#                     channelCount: {ideal: 1}
+#                 }
+#             };
+#         }
+#
+#         const stream = await original(constraints);
+#
+#         stream.getAudioTracks().forEach(track => {
+#             console.log("Microphone settings:", track.getSettings());
+#         });
+#
+#         return stream;
+#     };
+#
+#     md._rawAudioPatched = true;
+#
+#     console.log("Raw microphone configuration enabled");
+# }
+# """
 
 # ============================================================
 # CSS
@@ -58,27 +57,51 @@ MICROPHONE_JS = """
 
 CSS = """
 .gradio-container {
-    max-width: 1100px !important;
+    max-width: 1180px !important;
     margin: auto !important;
+    padding: 28px 24px !important;
 }
-
-#header {
-    text-align: center;
-    margin-bottom: 25px;
+#brand {
+    background: linear-gradient(120deg, #101b36, #312e81 72%, #4338ca);
+    border-radius: 22px;
+    padding: 28px 32px;
+    margin-bottom: 20px;
+    color: #fff;
 }
-
+#brand h1 { color: white; font-size: 38px; margin: 0; letter-spacing: -1.5px; }
+#brand p { color: #e0e7ff; margin: 5px 0; }
+.brand-inner { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.brand-tag { font-size: 11px; letter-spacing: 2px; font-weight: 700; color: #c7d2fe; }
+.brand-models { font-size: 12px; color: #c7d2fe; margin-top: 12px; }
+#workspace { gap: 20px; align-items: stretch; }
+#input-card, #output-card {
+    border: 1px solid var(--border-color-primary);
+    border-radius: 18px;
+    padding: 22px;
+    background: var(--block-background-fill);
+    box-shadow: 0 5px 20px rgba(30, 41, 59, .06);
+}
 #analyze-button {
-    min-height: 50px;
-    font-size: 16px;
-    font-weight: bold;
+    min-height: 48px;
+    font-size: 15px;
+    font-weight: 700;
+    background: linear-gradient(100deg, #4338ca, #6366f1) !important;
+    color: white !important;
+    border: none !important;
+    border-radius: 10px !important;
 }
-
-#result-panel {
-    min-height: 200px;
-}
-
-footer {
-    display: none !important;
+#analyze-button:hover { filter: brightness(1.1); }
+#clear-button { border-radius: 10px !important; }
+#result-panel { min-height: 200px; }
+#details table { width: 100%; font-size: 13px; }
+#details td, #details th { padding: 9px 12px; }
+#instructions { font-size: 13px; }
+footer { display: none !important; }
+@media (max-width: 650px) {
+    .gradio-container { padding: 12px !important; }
+    #brand { padding: 20px; }
+    #brand h1 { font-size: 30px; }
+    #input-card, #output-card { padding: 15px; }
 }
 """
 
@@ -96,7 +119,7 @@ INITIAL_RESULT = """
     min-height: 200px;
 ">
     <h2>Waiting for audio</h2>
-    <p>Record or upload an audio file to start analysis.</p>
+    <p>Upload an audio file to start analysis.</p>
 </div>
 """
 
@@ -105,79 +128,78 @@ INITIAL_RESULT = """
 # CHANNEL COMPARISON
 # ============================================================
 
-def compare_channels(sample_rate, samples, model_name):
-
-    if samples.ndim != 2 or samples.shape[1] < 2:
-        return []
-
-    # Convert integer audio to float32
-    if np.issubdtype(samples.dtype, np.integer):
-
-        info = np.iinfo(samples.dtype)
-
-        scale = max(
-            abs(int(info.min)),
-            int(info.max)
-        )
-
-        float_samples = samples.astype(np.float32) / scale
-
-    else:
-
-        float_samples = samples.astype(np.float32)
-
-    variants = {
-        "Left channel": float_samples[:, 0],
-        "Right channel": float_samples[:, 1],
-        "Mono average": float_samples.mean(axis=1)
-    }
-
-    channel_results = []
-
-    print("\n--- Channel comparison ---")
-
-    for name, signal in variants.items():
-
-        rms = float(np.sqrt(np.mean(signal ** 2)))
-        peak = float(np.max(np.abs(signal)))
-
-        try:
-
-            result = predict_audio(
-                (sample_rate, signal),
-                model_name
-            )
-
-            channel_results.append({
-                "channel": name,
-                "logit": result["logit"],
-                "prediction": result["prediction"],
-                "rms": rms,
-                "peak": peak
-            })
-
-            print(
-                f"{name:15s} | "
-                f"Logit: {result['logit']:8.4f} | "
-                f"{result['prediction']:8s} | "
-                f"RMS: {rms:.6f} | "
-                f"Peak: {peak:.6f}"
-            )
-
-        except Exception as e:
-
-            print(f"{name}: Error - {e}")
-
-            channel_results.append({
-                "channel": name,
-                "logit": None,
-                "prediction": "ERROR",
-                "rms": rms,
-                "peak": peak
-            })
-
-    return channel_results
-
+# def compare_channels(sample_rate, samples, model_name):
+#
+#     if samples.ndim != 2 or samples.shape[1] < 2:
+#         return []
+#
+#     # Convert integer audio to float32
+#     if np.issubdtype(samples.dtype, np.integer):
+#
+#         info = np.iinfo(samples.dtype)
+#
+#         scale = max(
+#             abs(int(info.min)),
+#             int(info.max)
+#         )
+#
+#         float_samples = samples.astype(np.float32) / scale
+#
+#     else:
+#
+#         float_samples = samples.astype(np.float32)
+#
+#     variants = {
+#         "Left channel": float_samples[:, 0],
+#         "Right channel": float_samples[:, 1],
+#         "Mono average": float_samples.mean(axis=1)
+#     }
+#
+#     channel_results = []
+#
+#     print("\n--- Channel comparison ---")
+#
+#     for name, signal in variants.items():
+#
+#         rms = float(np.sqrt(np.mean(signal ** 2)))
+#         peak = float(np.max(np.abs(signal)))
+#
+#         try:
+#
+#             result = predict_audio(
+#                 (sample_rate, signal),
+#                 model_name
+#             )
+#
+#             channel_results.append({
+#                 "channel": name,
+#                 "logit": result["logit"],
+#                 "prediction": result["prediction"],
+#                 "rms": rms,
+#                 "peak": peak
+#             })
+#
+#             print(
+#                 f"{name:15s} | "
+#                 f"Logit: {result['logit']:8.4f} | "
+#                 f"{result['prediction']:8s} | "
+#                 f"RMS: {rms:.6f} | "
+#                 f"Peak: {peak:.6f}"
+#             )
+#
+#         except Exception as e:
+#
+#             print(f"{name}: Error - {e}")
+#
+#             channel_results.append({
+#                 "channel": name,
+#                 "logit": None,
+#                 "prediction": "ERROR",
+#                 "rms": rms,
+#                 "peak": peak
+#             })
+#
+#     return channel_results
 
 # ============================================================
 # AUDIO ANALYSIS
@@ -190,9 +212,12 @@ def analyze(audio, model_name):
     print("Selected model:", model_name)
 
     if audio is None:
-        raise gr.Error("Please record or upload an audio file.")
+        raise gr.Error("Please upload an audio file.")
 
-    sample_rate, samples = audio
+    try:
+        sample_rate, samples = decode_audio(audio)
+    except Exception as e:
+        raise gr.Error(f"Audio decoding failed: {e}") from e
 
     samples = np.asarray(samples)
 
@@ -238,11 +263,11 @@ def analyze(audio, model_name):
     # CHANNEL DIAGNOSTIC
     # --------------------------------------------------------
 
-    channel_results = compare_channels(
-        sample_rate,
-        samples,
-        model_name
-    )
+    # channel_results = compare_channels(
+    # sample_rate,
+    # samples,
+    # model_name
+    # )
 
     # --------------------------------------------------------
     # RESULT STYLE
@@ -253,7 +278,7 @@ def analyze(audio, model_name):
         color = "#dc2626"
         background = "#fef2f2"
         title = "SPOOF DETECTED"
-        description = "The model classified this audio as synthetic."
+        description = "The model classified this audio as synthetic or manipulated."
         symbol = "⚠"
 
     else:
@@ -267,9 +292,9 @@ def analyze(audio, model_name):
     result_html = f"""
     <div style="
         background: {background};
-        border: 2px solid {color};
-        border-radius: 14px;
-        padding: 25px;
+        border: 1px solid {color};
+        border-radius: 16px;
+        padding: 30px;
         text-align: center;
         color: {color};
     ">
@@ -283,27 +308,6 @@ def analyze(audio, model_name):
         </h2>
 
         <p>{description}</p>
-
-        <hr style="
-            border: none;
-            border-top: 1px solid {color};
-            opacity: 0.3;
-        ">
-
-        <p>
-            Model score:
-            <strong>{logit:.4f}</strong>
-        </p>
-
-        <p>
-            Decision threshold:
-            <strong>{threshold:.4f}</strong>
-        </p>
-
-        <p>
-            Decision margin:
-            <strong>{margin:+.4f}</strong>
-        </p>
 
     </div>
     """
@@ -324,64 +328,6 @@ def analyze(audio, model_name):
 | Processed sample rate | {result["processed_sample_rate"]} Hz |
 | Audio channels | {channels} |
 | Audio dtype | {samples.dtype} |
-| Inference time | {result["inference_time"] * 1000:.2f} ms |
-| Device | {result["device"].upper()} |
-| Model score | {logit:.4f} |
-| Decision threshold | {threshold:.4f} |
-| Decision margin | {margin:+.4f} |
-
-*The model score is a raw logit, not a calibrated probability.*
-"""
-
-    # --------------------------------------------------------
-    # CHANNEL COMPARISON TABLE
-    # --------------------------------------------------------
-
-    if channel_results:
-
-        details += """
-
-### Stereo channel comparison
-
-| Channel | Logit | Prediction | RMS | Peak |
-|---|---:|---|---:|---:|
-"""
-
-        for row in channel_results:
-
-            score = (
-                f"{row['logit']:.4f}"
-                if row["logit"] is not None
-                else "N/A"
-            )
-
-            details += (
-                f"| {row['channel']} "
-                f"| {score} "
-                f"| {row['prediction']} "
-                f"| {row['rms']:.6f} "
-                f"| {row['peak']:.6f} |\n"
-            )
-
-        details += """
-
-*Channel comparison is diagnostic only.
-The main prediction uses the original preprocessing.*
-"""
-
-    else:
-
-        details += """
-
-### Channel information
-
-Mono audio detected. No stereo comparison required.
-"""
-
-    details += """
-
-*Predictions may be incorrect, especially for recordings
-from unseen acoustic environments.*
 """
 
     return result_html, details
@@ -391,20 +337,13 @@ from unseen acoustic environments.*
 # BUTTON MANAGEMENT
 # ============================================================
 
-def update_button(audio):
-
-    return gr.update(
-        interactive=audio is not None
-    )
-
-
 def clear_interface():
 
     return (
         None,
         INITIAL_RESULT,
         "",
-        gr.update(interactive=False)
+        gr.update(interactive=True)
     )
 
 
@@ -413,27 +352,33 @@ def clear_interface():
 # ============================================================
 
 with gr.Blocks(
-    title="DeepFake Audio Detection"
+    title="VoiceLens"
 ) as demo:
 
-    gr.Markdown(
-        """
-        # DeepFake Audio Detection
+    gr.HTML("""
+    <div class="brand-inner">
+      <svg width="76" height="76" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VoiceLens logo">
+        <rect x="1" y="1" width="78" height="78" rx="19" fill="#ffffff" fill-opacity="0.10"/>
+        <circle cx="34" cy="34" r="24" stroke="#c7d2fe" stroke-width="4" fill="none"/>
+        <path d="M52 52 L67 67" stroke="#c7d2fe" stroke-width="6" stroke-linecap="round"/>
+        <path d="M16 34 H22 L27 23 L33 45 L39 19 L45 40 L50 34 H53" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="brand-tag">SPEECH DEEPFAKE DETECTION</div>
+        <h1>VoiceLens</h1>
+        <p>Listen deeper.</p>
+        <div class="brand-models">CNN &nbsp;·&nbsp; Wav2Vec2 V1 &nbsp;·&nbsp; Wav2Vec2 V3</div>
+      </div>
+    </div>
+    """, elem_id="brand")
 
-        AI-powered detection of synthetic speech
-
-        CNN · Wav2Vec2 V1 · Wav2Vec2 V3
-        """,
-        elem_id="header"
-    )
-
-    with gr.Row():
+    with gr.Row(elem_id="workspace"):
 
         # ----------------------------------------------------
         # LEFT COLUMN
         # ----------------------------------------------------
 
-        with gr.Column(scale=1):
+        with gr.Column(scale=1, elem_id="input-card"):
 
             gr.Markdown("## Audio input")
 
@@ -445,9 +390,11 @@ with gr.Blocks(
             )
 
             audio_input = gr.Audio(
-                sources=["microphone", "upload"],
-                type="numpy",
-                label="Record or upload audio",
+                # sources=["microphone", "upload"],  # Re-enable recording here
+                sources=["upload"],
+                type="filepath",
+                format=None,
+                label="Upload an audio file",
                 interactive=True
             )
 
@@ -457,49 +404,32 @@ with gr.Blocks(
                     "Analyze Audio",
                     variant="primary",
                     elem_id="analyze-button",
-                    interactive=False
+                    interactive=True
                 )
 
                 clear_button = gr.Button(
                     "Clear",
-                    variant="secondary"
+                    variant="secondary",
+                    elem_id="clear-button"
                 )
 
             gr.Markdown(
                 """
                 ### Instructions
 
-                - Record your voice or upload an audio file.
+                - Upload an audio file.
                 - Select a detection model.
                 - Click **Analyze Audio**.
-                - Speak clearly for at least 4 seconds.
                 - Only the first 4 seconds are analyzed.
-
-                ### Microphone configuration
-
-                The application requests:
-
-                - Echo cancellation: disabled
-                - Noise suppression: disabled
-                - Automatic gain control: disabled
-
-                Actual settings can be checked in the browser console.
-
-                ### Stereo diagnostic
-
-                For stereo audio, the application compares:
-
-                - Left channel
-                - Right channel
-                - Mono average
-                """
+                """,
+                elem_id="instructions"
             )
 
         # ----------------------------------------------------
         # RIGHT COLUMN
         # ----------------------------------------------------
 
-        with gr.Column(scale=1):
+        with gr.Column(scale=1, elem_id="output-card"):
 
             gr.Markdown("## Detection result")
 
@@ -508,29 +438,22 @@ with gr.Blocks(
                 elem_id="result-panel"
             )
 
-            details_output = gr.Markdown("")
+            details_output = gr.Markdown("", elem_id="details")
 
     # ========================================================
     # MICROPHONE INITIALIZATION
     # ========================================================
 
-    demo.load(
-        fn=None,
-        inputs=None,
-        outputs=None,
-        js=MICROPHONE_JS
-    )
+    # demo.load(
+    # fn=None,
+    # inputs=None,
+    # outputs=None,
+    # js=MICROPHONE_JS
+    # )
 
     # ========================================================
     # EVENTS
     # ========================================================
-
-    audio_input.change(
-        fn=update_button,
-        inputs=audio_input,
-        outputs=analyze_button,
-        queue=False
-    )
 
     analyze_button.click(
         fn=analyze,
@@ -563,9 +486,9 @@ with gr.Blocks(
 
 if __name__ == "__main__":
 
-    print("Starting DeepFake Audio Detection")
-    print("Custom microphone configuration enabled")
-    print("Stereo channel diagnostic enabled")
+    print("Starting VoiceLens")
+    # print("Custom microphone configuration enabled")
+    # print("Stereo channel diagnostic enabled")
 
     demo.queue(
         default_concurrency_limit=1
@@ -573,7 +496,7 @@ if __name__ == "__main__":
         server_name="127.0.0.1",
         server_port=7860,
         share=False,
-        theme=gr.themes.Soft(),
+        theme=gr.themes.Soft(primary_hue="indigo", secondary_hue="slate"),
         css=CSS,
         show_error=True
     )

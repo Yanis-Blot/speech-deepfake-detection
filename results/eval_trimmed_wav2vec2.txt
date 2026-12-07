@@ -1,1 +1,18 @@
 model loaded from checkpoints/wav2vec2/model.pt | silence threshold: 0.01
+
+EER on TEST without silence: 0.1735 (decision threshold: 0.9996)
+
+EER per attack:
+  A07 : 0.1644
+  A08 : 0.0761
+  A09 : 0.0603
+  A10 : 0.2674
+  A11 : 0.1685
+  A12 : 0.1491
+  A13 : 0.0189
+  A14 : 0.2170
+  A15 : 0.2558
+  A16 : 0.1109
+  A17 : 0.1432
+  A18 : 0.2493
+  A19 : 0.0528
